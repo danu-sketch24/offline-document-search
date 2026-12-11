@@ -1,6 +1,5 @@
 # ============================================================
-# main.py - หน้าต่างหลักสำหรับควบคุม UI
-# ประกอบ Layout, แสดงผลลัพธ์, และเชื่อม Signal/Slot
+# main.py - Main Window UI Controller
 # ============================================================
 
 import threading
@@ -30,7 +29,6 @@ from PySide6.QtWidgets import (
 )
 
 from styles import (
-    ACCENT,
     FILE_COLORS,
     RESULT_COL_WIDTHS,
     SETTINGS_WIDTH,
@@ -81,19 +79,16 @@ class App(QMainWindow):
         self.filtered_files = []
 
         self.is_searching = False
-
         self.cancel_event = threading.Event()
 
         self.settings_visible = False
         self.settings_locked = False
-
         self.search_setting_widgets = []
 
         self.dark_mode = True
 
         # ---------------- Worker signals ----------------
         self.worker_signals = WorkerSignals()
-
         self.worker_signals.prepared.connect(self._on_worker_prepared)
         self.worker_signals.progress.connect(self._on_worker_progress)
         self.worker_signals.ocr_loading.connect(self._on_ocr_loading)
@@ -108,8 +103,7 @@ class App(QMainWindow):
         self._apply_theme()
         self._sync_ocr_controls()
 
-        self.show_empty_state("ยังไม่มีผลลัพธ์")
-
+        self.show_empty_state("No Results Yet")
         self._center_window()
 
     # ========================================================
@@ -119,7 +113,6 @@ class App(QMainWindow):
     def _build_layout(self):
         self.central_widget = QWidget()
         self.central_widget.setObjectName("central")
-
         self.setCentralWidget(self.central_widget)
 
         self.root_layout = QVBoxLayout(self.central_widget)
@@ -130,7 +123,6 @@ class App(QMainWindow):
         screen = QApplication.primaryScreen()
         if screen is None:
             return
-
         screen_geometry = screen.availableGeometry()
         frame_geometry = self.frameGeometry()
         frame_geometry.moveCenter(screen_geometry.center())
@@ -161,7 +153,6 @@ class App(QMainWindow):
     def _build_left_panel(self):
         self.left_panel = QFrame()
         self.left_panel.setObjectName("leftPanel")
-
         self.root_layout.addWidget(self.left_panel)
 
         self.left_layout = QVBoxLayout(self.left_panel)
@@ -176,7 +167,6 @@ class App(QMainWindow):
 
     def _build_left_header(self):
         header = QFrame()
-
         layout = QGridLayout(header)
         layout.setContentsMargins(6, 0, 0, 4)
 
@@ -186,12 +176,10 @@ class App(QMainWindow):
 
         spacer = QWidget()
         spacer.setFixedWidth(46)
-
         layout.addWidget(spacer, 0, 0, alignment=Qt.AlignmentFlag.AlignLeft)
 
         title = QLabel("Search your Documents")
         title.setFont(app_font(29, True))
-
         layout.addWidget(title, 0, 1, alignment=Qt.AlignmentFlag.AlignCenter)
 
         self.settings_toggle_button = QPushButton()
@@ -207,7 +195,6 @@ class App(QMainWindow):
             self.settings_toggle_button.setFont(app_font(19, True))
 
         self.settings_toggle_button.clicked.connect(self.toggle_settings_panel)
-
         layout.addWidget(
             self.settings_toggle_button, 0, 2, alignment=Qt.AlignmentFlag.AlignRight
         )
@@ -224,21 +211,20 @@ class App(QMainWindow):
 
         self.search_entry = QLineEdit()
         self.search_entry.setPlaceholderText(
-            "พิมพ์คำที่ต้องการค้นหา เช่น คำศัพท์ ประโยค หรือคั่นหลายคำด้วย ,"
+            "Enter keyword, phrase, or multiple words separated by commas (,)"
         )
-        self.search_entry.setFont(app_font(16))
+        self.search_entry.setFont(app_font(15))
         self.search_entry.returnPressed.connect(self.on_search_clicked)
 
         layout.addWidget(self.search_entry, 1)
 
-        self.search_button = QPushButton("ค้นหา")
+        self.search_button = QPushButton("Search")
         self.search_button.setObjectName("primaryButton")
         self.search_button.setFixedSize(118, 54)
-        self.search_button.setFont(app_font(16, True))
+        self.search_button.setFont(app_font(15, True))
         self.search_button.clicked.connect(self.on_search_clicked)
 
         layout.addWidget(self.search_button)
-
         self.left_layout.addWidget(wrapper)
 
     def _build_progress_area(self):
@@ -249,13 +235,13 @@ class App(QMainWindow):
 
         top = QHBoxLayout()
 
-        self.progress_status_label = QLabel("พร้อมค้นหาแล้ว")
+        self.progress_status_label = QLabel("Ready to search")
         self.progress_status_label.setProperty("role", "secondary")
-        self.progress_status_label.setFont(app_font(14, True))
+        self.progress_status_label.setFont(app_font(13, True))
 
-        self.progress_count_label = QLabel("0 / 0 ไฟล์")
+        self.progress_count_label = QLabel("0 / 0 files")
         self.progress_count_label.setProperty("role", "secondary")
-        self.progress_count_label.setFont(app_font(14, True))
+        self.progress_count_label.setFont(app_font(13, True))
 
         top.addWidget(self.progress_status_label)
         top.addStretch()
@@ -269,58 +255,53 @@ class App(QMainWindow):
         self.search_progress.setTextVisible(False)
 
         layout.addWidget(self.search_progress)
-
         self.left_layout.addWidget(area)
 
     def _build_result_toolbar(self):
         toolbar = QFrame()
-
         layout = QHBoxLayout(toolbar)
         layout.setContentsMargins(6, 0, 0, 0)
 
-        self.result_count_label = QLabel("พบ 0 รายการ")
-        self.result_count_label.setFont(app_font(16, True))
+        self.result_count_label = QLabel("Found 0 items")
+        self.result_count_label.setFont(app_font(15, True))
 
         layout.addWidget(self.result_count_label)
         layout.addStretch()
 
-        sort_label = QLabel("เรียงตาม :")
+        sort_label = QLabel("Sort by:")
         sort_label.setProperty("role", "muted")
         sort_label.setFont(app_font(13))
-
         layout.addWidget(sort_label)
 
         self.sort_menu = QComboBox()
         self.sort_menu.addItems(
             [
-                "พบมากที่สุด",
-                "พบน้อยที่สุด",
-                "ชื่อไฟล์ A-Z",
-                "ชื่อไฟล์ Z-A",
-                "แก้ไขล่าสุด",
+                "Most Matches",
+                "Fewest Matches",
+                "Filename A-Z",
+                "Filename Z-A",
+                "Last Modified",
             ]
         )
         self.sort_menu.setFixedWidth(150)
         self.sort_menu.currentTextChanged.connect(lambda _value: self.render_results())
-
         layout.addWidget(self.sort_menu)
 
         self.result_type_menu = QComboBox()
         self.result_type_menu.addItems(
             [
-                "ทั้งหมด",
+                "All Types",
                 "Word",
                 "PDF",
                 "PowerPoint",
                 "Excel",
-                "รูปภาพ",
+                "Image",
             ]
         )
-        self.result_type_menu.setFixedWidth(120)
+        self.result_type_menu.setFixedWidth(125)
         self.result_type_menu.currentTextChanged.connect(
             lambda _value: self.render_results()
         )
-
         layout.addWidget(self.result_type_menu)
 
         self.left_layout.addWidget(toolbar)
@@ -345,7 +326,6 @@ class App(QMainWindow):
 
     def _build_results_area(self):
         self.results_section = QFrame()
-
         section_layout = QVBoxLayout(self.results_section)
         section_layout.setContentsMargins(0, 0, 0, 0)
         section_layout.setSpacing(5)
@@ -356,15 +336,14 @@ class App(QMainWindow):
         header_layout = QGridLayout(self.results_header)
         header_layout.setContentsMargins(10, 5, 29, 5)
         header_layout.setHorizontalSpacing(10)
-
         self._configure_result_columns(header_layout)
 
         headers = [
-            ("ประเภท", 0),
-            ("ชื่อไฟล์", 1),
-            ("พบ", 2),
-            ("ตำแหน่ง", 3),
-            ("ขนาด / วันที่", 4),
+            ("Type", 0),
+            ("Filename", 1),
+            ("Matches", 2),
+            ("Location", 3),
+            ("Size / Modified", 4),
             ("", 5),
         ]
 
@@ -383,6 +362,7 @@ class App(QMainWindow):
         )
 
         self.results_container = QWidget()
+        self.results_container.setObjectName("resultsContainer")
 
         self.results_layout = QVBoxLayout(self.results_container)
         self.results_layout.setContentsMargins(0, 0, 5, 0)
@@ -390,9 +370,7 @@ class App(QMainWindow):
         self.results_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         self.results_scroll.setWidget(self.results_container)
-
         section_layout.addWidget(self.results_scroll, 1)
-
         self.left_layout.addWidget(self.results_section, 1)
 
     def clear_results(self):
@@ -405,7 +383,7 @@ class App(QMainWindow):
     def show_empty_state(
         self,
         title,
-        subtitle="เลือกโฟลเดอร์ กำหนดตัวเลือก แล้วเริ่มค้นหาคำ",
+        subtitle="Select a folder, configure options, and start searching",
     ):
         self.clear_results()
 
@@ -415,7 +393,7 @@ class App(QMainWindow):
 
         title_label = QLabel(title)
         title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        title_label.setFont(app_font(19, True))
+        title_label.setFont(app_font(18, True))
 
         subtitle_label = QLabel(subtitle)
         subtitle_label.setProperty("role", "muted")
@@ -424,7 +402,6 @@ class App(QMainWindow):
 
         layout.addWidget(title_label)
         layout.addWidget(subtitle_label)
-
         self.results_layout.addWidget(empty)
 
     # ========================================================
@@ -446,14 +423,13 @@ class App(QMainWindow):
         )
 
         self.settings_content = QWidget()
-        self.settings_content.setMaximumWidth(SETTINGS_WIDTH - 2)
+        self.settings_content.setObjectName("settingsContent")
 
         self.settings_layout = QVBoxLayout(self.settings_content)
         self.settings_layout.setContentsMargins(14, 16, 14, 16)
-        self.settings_layout.setSpacing(8)
+        self.settings_layout.setSpacing(10)
 
         self.settings_scroll.setWidget(self.settings_content)
-
         overlay_layout.addWidget(self.settings_scroll)
 
         self._settings_title()
@@ -464,7 +440,6 @@ class App(QMainWindow):
         self._theme_section()
 
         self.settings_layout.addStretch()
-
         self.settings_overlay.hide()
 
     def _settings_title(self):
@@ -472,8 +447,8 @@ class App(QMainWindow):
         layout = QHBoxLayout(header)
         layout.setContentsMargins(4, 0, 0, 4)
 
-        title = QLabel("ตั้งค่าการค้นหา")
-        title.setFont(app_font(20, True))
+        title = QLabel("Search Settings")
+        title.setFont(app_font(19, True))
 
         layout.addWidget(title)
         layout.addStretch()
@@ -484,7 +459,6 @@ class App(QMainWindow):
         close_button.clicked.connect(self.toggle_settings_panel)
 
         layout.addWidget(close_button)
-
         self.settings_layout.addWidget(header)
 
     def _settings_card(self, title, subtitle=None):
@@ -492,59 +466,53 @@ class App(QMainWindow):
         card.setObjectName("settingsCard")
 
         card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(14, 12, 14, 13)
+        card_layout.setContentsMargins(14, 12, 14, 14)
         card_layout.setSpacing(8)
 
         title_label = QLabel(title)
         title_label.setProperty("role", "accent")
-        title_label.setFont(app_font(15, True))
-
+        title_label.setFont(app_font(14, True))
         card_layout.addWidget(title_label)
 
         if subtitle:
             subtitle_label = QLabel(subtitle)
             subtitle_label.setProperty("role", "muted")
             subtitle_label.setWordWrap(True)
-            subtitle_label.setFont(app_font(12))
-
+            subtitle_label.setFont(app_font(11))
             card_layout.addWidget(subtitle_label)
 
         body = QFrame()
-
         body_layout = QVBoxLayout(body)
         body_layout.setContentsMargins(0, 2, 0, 0)
         body_layout.setSpacing(8)
 
         card_layout.addWidget(body)
-
         self.settings_layout.addWidget(card)
 
         return body, body_layout
 
     def _folder_section(self):
         body, layout = self._settings_card(
-            "โฟลเดอร์ที่ค้นหา",
-            "เลือกตำแหน่งหลักที่ต้องการให้ระบบสแกน",
+            "Target Folder",
+            "Choose the root directory to scan",
         )
 
-        self.folder_path_label = QLabel("ยังไม่ได้เลือกโฟลเดอร์")
+        self.folder_path_label = QLabel("No folder selected")
         self.folder_path_label.setProperty("role", "secondary")
         self.folder_path_label.setWordWrap(True)
-
         layout.addWidget(self.folder_path_label)
 
-        self.folder_button = QPushButton("เลือกโฟลเดอร์")
-        self.folder_button.setMinimumHeight(40)
+        self.folder_button = QPushButton("Select Folder")
+        self.folder_button.setMinimumHeight(38)
         self.folder_button.clicked.connect(self.choose_folder)
-
         layout.addWidget(self.folder_button)
 
         self.search_setting_widgets.append(self.folder_button)
 
     def _file_type_section(self):
         body, layout = self._settings_card(
-            "ชนิดไฟล์",
-            "เลือกชนิดเอกสารที่ต้องการค้นหา",
+            "File Types",
+            "Select document formats to include",
         )
 
         grid_widget = QFrame()
@@ -555,7 +523,7 @@ class App(QMainWindow):
         self.pdf_check = QCheckBox("PDF")
         self.powerpoint_check = QCheckBox("PowerPoint")
         self.excel_check = QCheckBox("Excel")
-        self.image_check = QCheckBox("รูปภาพ")
+        self.image_check = QCheckBox("Image")
 
         file_type_checks = [
             self.word_check,
@@ -576,13 +544,13 @@ class App(QMainWindow):
 
         action_row = QHBoxLayout()
 
-        self.select_all_filetypes_button = QPushButton("เลือกทั้งหมด")
+        self.select_all_filetypes_button = QPushButton("Select All")
         self.select_all_filetypes_button.setObjectName("flatButton")
         self.select_all_filetypes_button.clicked.connect(
             lambda: self._set_all_file_types(True)
         )
 
-        self.clear_all_filetypes_button = QPushButton("ล้างทั้งหมด")
+        self.clear_all_filetypes_button = QPushButton("Clear All")
         self.clear_all_filetypes_button.setObjectName("flatButton")
         self.clear_all_filetypes_button.clicked.connect(
             lambda: self._set_all_file_types(False)
@@ -590,7 +558,6 @@ class App(QMainWindow):
 
         action_row.addWidget(self.select_all_filetypes_button)
         action_row.addWidget(self.clear_all_filetypes_button)
-
         layout.addLayout(action_row)
 
         self.search_setting_widgets.extend(
@@ -606,7 +573,7 @@ class App(QMainWindow):
         row_layout.setContentsMargins(0, 0, 0, 0)
 
         label = QLabel(label_text)
-        label.setFont(app_font(13 if not bold else 14, bold))
+        label.setFont(app_font(12 if not bold else 13, bold))
 
         switch = ToggleSwitch()
         switch.setChecked(checked)
@@ -616,29 +583,28 @@ class App(QMainWindow):
         row_layout.addWidget(switch)
 
         layout.addWidget(row)
-
         return label, switch
 
     def _search_option_section(self):
         body, layout = self._settings_card(
-            "ตัวเลือกการค้นหา",
-            "เปิดเฉพาะตัวเลือกที่จำเป็นกับการค้นหาครั้งนี้",
+            "Search Options",
+            "Enable only the filters needed for this search",
         )
 
         _, self.search_filename_switch = self._setting_switch_row(
-            layout, "ค้นจากชื่อไฟล์", True
+            layout, "Search in Filenames", True
         )
 
         _, self.subfolder_switch = self._setting_switch_row(
-            layout, "ค้นหาในโฟลเดอร์ย่อย", True
+            layout, "Include Subfolders", True
         )
 
         _, self.case_sensitive_switch = self._setting_switch_row(
-            layout, "แยกตัวพิมพ์เล็ก / พิมพ์ใหญ่", False
+            layout, "Case Sensitive", False
         )
 
         _, self.whole_word_switch = self._setting_switch_row(
-            layout, "ค้นหาเฉพาะคำเต็ม", False
+            layout, "Whole Word Only", False
         )
 
         self.search_setting_widgets.extend(
@@ -654,47 +620,44 @@ class App(QMainWindow):
         divider.setFrameShape(QFrame.Shape.HLine)
         divider.setObjectName("secondarySurface")
         divider.setFixedHeight(1)
-
         layout.addWidget(divider)
 
         _, self.ocr_master_switch = self._setting_switch_row(
-            layout, "เปิดใช้งาน OCR", False, True
+            layout, "Enable OCR", False, True
         )
 
         self.ocr_master_switch.toggled.connect(self._sync_ocr_controls)
         self.search_setting_widgets.append(self.ocr_master_switch)
 
-        hint = QLabel("ปิดสวิตช์นี้เพื่อปิด OCR รูปภาพและ PDF สแกนทั้งหมด")
+        hint = QLabel("Turn off to disable OCR for all images and scanned PDFs")
         hint.setProperty("role", "muted")
         hint.setWordWrap(True)
         hint.setFont(app_font(11))
-
         layout.addWidget(hint)
 
         self.ocr_image_label, self.ocr_image_switch = self._setting_switch_row(
-            layout, "OCR รูปภาพ", False
+            layout, "OCR Images", False
         )
 
         self.ocr_pdf_label, self.ocr_pdf_switch = self._setting_switch_row(
-            layout, "OCR PDF ที่เป็นภาพสแกน", False
+            layout, "OCR Scanned PDFs", False
         )
 
     def _algorithm_section(self):
         body, layout = self._settings_card(
-            "อัลกอริทึมการค้นหา",
-            "เลือกวิธีประมวลผลคำหรือให้ระบบเลือกให้อัตโนมัติ",
+            "Search Algorithm",
+            "Choose matching strategy or let Auto select the best fit",
         )
 
         self.algorithm_menu = QComboBox()
         self.algorithm_menu.addItems(ALGORITHMS)
-        self.algorithm_menu.setFont(app_font(13))
-        self.algorithm_menu.setCursor(Qt.CursorShape.PointingHandCursor)
-        # เพิ่ม 2 บรรทัดนี้เพื่อไม่ให้ QComboBox ดันความกว้าง Card
-        self.algorithm_menu.setMinimumWidth(0)
+        self.algorithm_menu.setFont(app_font(12))
+        self.algorithm_menu.setMinimumHeight(38)
         self.algorithm_menu.setSizePolicy(
-            QSizePolicy.Policy.Ignored,
+            QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Fixed,
         )
+        self.algorithm_menu.setCursor(Qt.CursorShape.PointingHandCursor)
 
         self.algo_desc_label = QLabel()
         self.algo_desc_label.setProperty("role", "muted")
@@ -711,12 +674,10 @@ class App(QMainWindow):
 
     def _update_algo_description(self, algo_name: str):
         descriptions = {
-            "Auto (แนะนำ)": "ระบบเลือกอัลกอริทึมที่เหมาะสมให้เองตามประเภทข้อมูลและคำค้นหา",
-            "String Matching (Default)": "ค้นหาแบบจับคู่ข้อความตรงตัวมาตรฐาน",
-            "Boyer-Moore Algorithm": "กระโดดข้ามอักขระจากขวาไปซ้าย (เหมาะกับคำยาวและภาษาอังกฤษ)",
-            "KMP Algorithm": "สร้างตาราง LPS ลดการย้อนเทียบซ้ำซ้อน (เสถียร O(N+M))",
-            "Levenshtein (Fuzzy Match)": "ค้นหาคำใกล้เคียง (ความเหมือน ≥ 80%) แก้ปัญหา OCR อ่านเพี้ยน",
-            "Aho-Corasick (Multi-Keyword)": "ค้นหาหลายคำพร้อมกันในรอบเดียว (คั่นคำด้วยเครื่องหมาย , )",
+            "Auto (Recommended)": "Automatically picks the optimal algorithm per file group",
+            "Exact Match (Standard)": "Fast standard exact-string matching for digital text",
+            "Fuzzy Match (Levenshtein)": "Matches similar words (≥ 80%) to handle OCR typos",
+            "Multi-Keyword (Aho-Corasick)": "Finds multiple comma-separated keywords in a single pass",
         }
         self.algo_desc_label.setText(descriptions.get(algo_name, ""))
 
@@ -747,10 +708,10 @@ class App(QMainWindow):
             self.ocr_pdf_label.setEnabled(False)
 
     def _theme_section(self):
-        body, layout = self._settings_card("หน้าตาโปรแกรม", "สลับโหมดสว่างและมืด")
+        body, layout = self._settings_card("Appearance", "Switch between Dark and Light mode")
 
         _, self.theme_switch = self._setting_switch_row(
-            layout, "โหมดสว่างและมืด", True
+            layout, "Dark Mode", True
         )
 
         self.theme_switch.toggled.connect(self.toggle_theme)
@@ -795,10 +756,6 @@ class App(QMainWindow):
             height,
         )
 
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._position_settings_overlay()
-
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape and self.settings_visible:
             self._hide_settings_overlay()
@@ -822,7 +779,7 @@ class App(QMainWindow):
     def choose_folder(self):
         folder = QFileDialog.getExistingDirectory(
             self,
-            "เลือกโฟลเดอร์ที่ต้องการค้นหา",
+            "Select Target Folder",
             self.current_folder or str(Path.home()),
         )
 
@@ -831,7 +788,7 @@ class App(QMainWindow):
 
         self.current_folder = folder
         self.folder_path_label.setText(folder)
-        self.progress_status_label.setText("เลือกโฟลเดอร์แล้ว พร้อมค้นหา")
+        self.progress_status_label.setText("Folder selected. Ready to search")
 
     # ========================================================
     # Search orchestration
@@ -840,14 +797,14 @@ class App(QMainWindow):
     def on_search_clicked(self):
         if self.is_searching:
             self.cancel_event.set()
-            self.progress_status_label.setText("กำลังยกเลิกการค้นหา...")
+            self.progress_status_label.setText("Cancelling search...")
             return
 
         if not self.current_folder:
             QMessageBox.warning(
                 self,
-                "ยังไม่ได้เลือกโฟลเดอร์",
-                "กรุณาเลือกโฟลเดอร์ที่ต้องการค้นหาก่อน",
+                "Folder Required",
+                "Please select a target folder before searching.",
             )
             return
 
@@ -856,8 +813,8 @@ class App(QMainWindow):
         if not selected_extensions:
             QMessageBox.warning(
                 self,
-                "ยังไม่ได้เลือกชนิดไฟล์",
-                "กรุณาเลือกชนิดไฟล์อย่างน้อย 1 ประเภท",
+                "File Type Required",
+                "Please select at least one file type.",
             )
             return
 
@@ -889,19 +846,18 @@ class App(QMainWindow):
         self.is_searching = True
 
         self._set_settings_locked(True)
-
         self.found_files = []
 
-        self.search_button.setText("ยกเลิก")
+        self.search_button.setText("Cancel")
         self.search_button.setObjectName("dangerButton")
         self._refresh_widget_style(self.search_button)
 
-        self.progress_status_label.setText("กำลังเตรียมรายการไฟล์...")
-        self.progress_count_label.setText("0 / 0 ไฟล์")
+        self.progress_status_label.setText("Preparing file list...")
+        self.progress_count_label.setText("0 / 0 files")
         self.search_progress.setValue(0)
 
         self.clear_results()
-        self.result_count_label.setText("พบ 0 รายการ")
+        self.result_count_label.setText("Found 0 items")
 
         self._worker_thread = threading.Thread(
             target=search_worker,
@@ -913,7 +869,6 @@ class App(QMainWindow):
             ),
             daemon=True,
         )
-
         self._worker_thread.start()
 
     def _refresh_widget_style(self, widget):
@@ -933,28 +888,28 @@ class App(QMainWindow):
         if self.excel_check.isChecked():
             extensions |= TYPE_EXTENSIONS["Excel"]
         if self.image_check.isChecked():
-            extensions |= TYPE_EXTENSIONS["รูปภาพ"]
+            extensions |= TYPE_EXTENSIONS["Image"]
 
         return extensions
 
     def _on_worker_prepared(self, total):
-        self.progress_count_label.setText(f"0 / {total} ไฟล์")
+        self.progress_count_label.setText(f"0 / {total} files")
         if total == 0:
-            self.progress_status_label.setText("ไม่พบไฟล์ตามชนิดที่เลือก")
+            self.progress_status_label.setText("No matching files found")
 
     def _on_worker_progress(self, current, total, filename):
         ratio = current / total if total else 0
         self.search_progress.setValue(int(ratio * 1000))
-        self.progress_count_label.setText(f"{current} / {total} ไฟล์")
-        self.progress_status_label.setText(f"กำลังค้นหา: {filename}")
+        self.progress_count_label.setText(f"{current} / {total} files")
+        self.progress_status_label.setText(f"Scanning: {filename}")
 
     def _on_ocr_loading(self):
-        self.progress_status_label.setText("กำลังโหลด OCR ไทย + English ครั้งแรก...")
+        self.progress_status_label.setText("Loading Thai + English OCR model...")
 
     def _on_worker_fatal(self, message):
         self._set_settings_locked(False)
         self._reset_search_button()
-        QMessageBox.critical(self, "เกิดข้อผิดพลาด", message)
+        QMessageBox.critical(self, "Search Error", message)
 
     def _finish_search(self, results, elapsed, errors, cancelled):
         self.found_files = results
@@ -965,19 +920,19 @@ class App(QMainWindow):
         self._reset_search_button()
 
         algo_used = self.algorithm_menu.currentText()
-        if algo_used == "Auto (แนะนำ)" and results:
+        if algo_used == "Auto (Recommended)" and results:
             actual_algos = sorted({r.get("used_algo", "") for r in results if r.get("used_algo")})
             if actual_algos:
                 algo_used = f"Auto -> {', '.join(actual_algos)}"
 
         if cancelled:
             self.progress_status_label.setText(
-                f"ยกเลิกแล้ว ใช้เวลา {elapsed:.2f} วินาที ({algo_used})"
+                f"Cancelled after {elapsed:.2f}s ({algo_used})"
             )
         else:
-            suffix = f" • ข้าม {errors} ไฟล์" if errors else ""
+            suffix = f" • Skipped {errors} files" if errors else ""
             self.progress_status_label.setText(
-                f"ค้นหาเสร็จแล้ว ใช้เวลา {elapsed:.2f} วินาที [{algo_used}]{suffix}"
+                f"Completed in {elapsed:.2f}s [{algo_used}]{suffix}"
             )
             self.search_progress.setValue(1000)
 
@@ -985,7 +940,7 @@ class App(QMainWindow):
 
     def _reset_search_button(self):
         self.is_searching = False
-        self.search_button.setText("ค้นหา")
+        self.search_button.setText("Search")
         self.search_button.setObjectName("primaryButton")
         self._refresh_widget_style(self.search_button)
 
@@ -1003,8 +958,8 @@ class App(QMainWindow):
         if ext == ".xlsx":
             return "Excel"
         if ext in {".jpg", ".jpeg", ".png"}:
-            return "รูปภาพ"
-        return "อื่น ๆ"
+            return "Image"
+        return "Other"
 
     def render_results(self):
         if not hasattr(self, "results_layout"):
@@ -1015,25 +970,25 @@ class App(QMainWindow):
 
         files = list(self.found_files)
 
-        if selected_type != "ทั้งหมด":
+        if selected_type != "All Types":
             files = [
                 item
                 for item in files
                 if self._result_type_name(item["ext"]) == selected_type
             ]
 
-        if sort_mode == "พบมากที่สุด":
+        if sort_mode == "Most Matches":
             files.sort(
                 key=lambda item: (item["count"], item["name"].lower()),
                 reverse=True,
             )
-        elif sort_mode == "พบน้อยที่สุด":
+        elif sort_mode == "Fewest Matches":
             files.sort(key=lambda item: (item["count"], item["name"].lower()))
-        elif sort_mode == "ชื่อไฟล์ A-Z":
+        elif sort_mode == "Filename A-Z":
             files.sort(key=lambda item: item["name"].lower())
-        elif sort_mode == "ชื่อไฟล์ Z-A":
+        elif sort_mode == "Filename Z-A":
             files.sort(key=lambda item: item["name"].lower(), reverse=True)
-        elif sort_mode == "แก้ไขล่าสุด":
+        elif sort_mode == "Last Modified":
             files.sort(key=lambda item: item["mtime"], reverse=True)
 
         self.filtered_files = files
@@ -1042,18 +997,18 @@ class App(QMainWindow):
         MAX_DISPLAY = 1000
         display_files = files[:MAX_DISPLAY]
 
-        self.result_count_label.setText(f"พบ {len(files)} รายการ")
+        self.result_count_label.setText(f"Found {len(files)} items")
 
         if not files:
             if self.current_keyword:
                 self.show_empty_state(
-                    f"ไม่พบคำว่า \u201c{self.current_keyword}\u201d",
-                    "ลองเปลี่ยนคำค้นหา อัลกอริทึม ชนิดไฟล์ หรือตัวเลือกการค้นหา",
+                    f"No matches found for \u201c{self.current_keyword}\u201d",
+                    "Try different keywords, algorithms, or file type filters",
                 )
             else:
                 self.show_empty_state(
-                    "ไม่พบไฟล์ตามเงื่อนไข",
-                    "ลองเลือกชนิดไฟล์อื่น หรือเปิดการค้นหาในโฟลเดอร์ย่อย",
+                    "No matching files",
+                    "Try selecting other file types or enabling subfolder search",
                 )
             return
 
@@ -1102,7 +1057,7 @@ class App(QMainWindow):
 
         row_layout.addWidget(name_label, 0, 1)
 
-        count_text = f"{file_data['count']} จุด" if self.current_keyword else "-"
+        count_text = f"{file_data['count']} hits" if self.current_keyword else "-"
         count_label = QLabel(count_text)
         count_label.setFont(app_font(12, True))
 
@@ -1128,14 +1083,14 @@ class App(QMainWindow):
         action_layout.setContentsMargins(0, 0, 0, 0)
         action_layout.setSpacing(5)
 
-        open_button = QPushButton("เปิดไฟล์")
+        open_button = QPushButton("Open")
         open_button.setObjectName("primaryButton")
         open_button.setFixedSize(70, 30)
         open_button.clicked.connect(
             lambda _checked=False, data=file_data: self.open_result_file(data)
         )
 
-        location_button = QPushButton("ตำแหน่ง")
+        location_button = QPushButton("Folder")
         location_button.setFixedSize(70, 30)
         location_button.clicked.connect(
             lambda _checked=False, path=file_data["path"]: open_file_location(path, self)
@@ -1145,7 +1100,6 @@ class App(QMainWindow):
         action_layout.addWidget(location_button)
 
         row_layout.addWidget(action_widget, 0, 5)
-
         self.results_layout.addWidget(row_frame)
 
     def _location_summary(self, locations):
@@ -1173,14 +1127,14 @@ class App(QMainWindow):
 
     def _show_location_picker(self, file_data, locations):
         dialog = QDialog(self)
-        dialog.setWindowTitle("เลือกตำแหน่งที่พบ")
+        dialog.setWindowTitle("Select Match Location")
         dialog.resize(470, 500)
         dialog.setMinimumSize(420, 380)
 
         layout = QVBoxLayout(dialog)
         layout.setContentsMargins(22, 22, 22, 18)
 
-        title = QLabel("เลือกตำแหน่งที่ต้องการเปิด")
+        title = QLabel("Select Location to Open")
         title.setFont(app_font(18, True))
         layout.addWidget(title)
 

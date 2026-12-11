@@ -1,6 +1,5 @@
 # ============================================================
-# styles.py - การจัดการหน้าตาและธีม
-# รวม CSS / QSS Theme, ฟอนต์, พาเลทสี และ Custom Widgets
+# styles.py - Theme, Fonts, Color Palettes, and Custom Widgets
 # ============================================================
 
 from PySide6.QtCore import Qt, QRect
@@ -9,7 +8,7 @@ from PySide6.QtWidgets import QAbstractButton
 
 
 # ============================================================
-# Constants – สี, ค่าคงที่ UI
+# Constants
 # ============================================================
 
 ACCENT = "#10A7E8"
@@ -27,13 +26,13 @@ FILE_COLORS = {
 }
 
 FONT_FAMILY = "Kanit"
-SETTINGS_WIDTH = 370
+SETTINGS_WIDTH = 380
 
 RESULT_COL_WIDTHS = {
     0: 64,
-    2: 70,
-    3: 150,
-    4: 300,
+    2: 75,
+    3: 155,
+    4: 280,
     5: 150,
 }
 
@@ -53,11 +52,8 @@ def app_font(size: int, bold: bool = False) -> QFont:
 # ============================================================
 
 class ToggleSwitch(QAbstractButton):
-    """สวิตช์แบบ Modern สำหรับแทน CTkSwitch"""
-
     def __init__(self, parent=None):
         super().__init__(parent)
-
         self.setCheckable(True)
         self.setFixedSize(42, 22)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -67,7 +63,7 @@ class ToggleSwitch(QAbstractButton):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
         if not self.isEnabled():
-            background = QColor("#5E6673")
+            background = QColor("#8E96A4")
         elif self.isChecked():
             background = QColor(ACCENT)
         else:
@@ -79,21 +75,10 @@ class ToggleSwitch(QAbstractButton):
 
         knob_size = 16
         knob_y = 3
-
-        if self.isChecked():
-            knob_x = self.width() - knob_size - 3
-        else:
-            knob_x = 3
+        knob_x = (self.width() - knob_size - 3) if self.isChecked() else 3
 
         painter.setBrush(QColor("#FFFFFF"))
-        painter.drawEllipse(
-            QRect(
-                knob_x,
-                knob_y,
-                knob_size,
-                knob_size,
-            )
-        )
+        painter.drawEllipse(QRect(knob_x, knob_y, knob_size, knob_size))
 
 
 # ============================================================
@@ -122,14 +107,14 @@ def theme_colors(dark_mode: bool = True) -> dict:
         "left": "#F8FAFC",
         "right": "#EEF1F5",
         "surface": "#FFFFFF",
-        "surface2": "#F2F4F7",
+        "surface2": "#E4E8EE",
         "hover": "#E9EDF2",
         "input": "#FFFFFF",
-        "border": "#DDE2E8",
+        "border": "#CBD5E1",
         "divider": "#D9DEE5",
-        "text": "#101828",
-        "secondary": "#475467",
-        "muted": "#667085",
+        "text": "#0F172A",
+        "secondary": "#334155",
+        "muted": "#64748B",
     }
 
 
@@ -138,10 +123,6 @@ def theme_colors(dark_mode: bool = True) -> dict:
 # ============================================================
 
 def get_stylesheet(dark_mode: bool = True) -> str:
-    """
-    คืนค่า QSS Stylesheet ทั้งหมดตาม dark_mode
-    ตัดโค้ด CSS ยาว ๆ ออกจาก main.py ได้กว่า 150 บรรทัด
-    """
     colors = theme_colors(dark_mode)
 
     return f"""
@@ -161,6 +142,14 @@ def get_stylesheet(dark_mode: bool = True) -> str:
         QFrame#settingsOverlay {{
             background-color: {colors["right"]};
             border-left: 1px solid {colors["border"]};
+        }}
+
+        QWidget#resultsContainer {{
+            background-color: {colors["left"]};
+        }}
+
+        QWidget#settingsContent {{
+            background-color: {colors["right"]};
         }}
 
         QFrame#surface,
@@ -244,6 +233,7 @@ def get_stylesheet(dark_mode: bool = True) -> str:
 
         QPushButton#iconButton {{
             background-color: transparent;
+            border: none;
         }}
 
         QPushButton#iconButton:hover {{
@@ -264,19 +254,19 @@ def get_stylesheet(dark_mode: bool = True) -> str:
         }}
 
         QComboBox {{
-            min-height: 34px;
+            min-height: 36px;
             background-color: {colors["surface"]};
             color: {colors["text"]};
             border: 1px solid {colors["border"]};
             border-radius: 7px;
-            padding-left: 10px;
-            padding-right: 8px;
+            padding: 4px 10px;
         }}
 
         QComboBox QAbstractItemView {{
             background-color: {colors["surface"]};
             color: {colors["text"]};
             selection-background-color: {colors["hover"]};
+            selection-color: {colors["text"]};
             border: 1px solid {colors["border"]};
         }}
 
@@ -309,7 +299,7 @@ def get_stylesheet(dark_mode: bool = True) -> str:
 
         QScrollBar:vertical {{
             background: transparent;
-            width: 10px;
+            width: 8px;
             margin: 2px;
         }}
 

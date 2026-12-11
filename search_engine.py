@@ -1,6 +1,6 @@
 # ============================================================
-# search_engine.py - ระบบประมวลผลการค้นหา
-# โครงสร้าง: 1. จัดกลุ่มตามชนิดไฟล์ -> 2. เลือก Algorithm (Auto/Manual) -> 3. สกัดข้อความและจับคู่คำ
+# search_engine.py - Core Search & Extraction Engine
+# Pipeline: 1. Group by File Type -> 2. Resolve Algorithm -> 3. Extract & Match
 # ============================================================
 
 import os
@@ -50,7 +50,7 @@ TYPE_EXTENSIONS = {
     "PDF": {".pdf"},
     "PowerPoint": {".pptx"},
     "Excel": {".xlsx"},
-    "รูปภาพ": {".jpg", ".jpeg", ".png"},
+    "Image": {".jpg", ".jpeg", ".png"},
 }
 
 GROUP_ORDER = ["Excel", "Word", "PowerPoint", "PDF", "Image"]
@@ -67,12 +67,10 @@ EXT_TO_GROUP = {
 }
 
 ALGORITHMS = [
-    "Auto (แนะนำ)",
-    "String Matching (Default)",
-    "Boyer-Moore Algorithm",
-    "KMP Algorithm",
-    "Levenshtein (Fuzzy Match)",
-    "Aho-Corasick (Multi-Keyword)",
+    "Auto (Recommended)",
+    "Exact Match (Standard)",
+    "Fuzzy Match (Levenshtein)",
+    "Multi-Keyword (Aho-Corasick)",
 ]
 
 
@@ -112,7 +110,6 @@ def modified_date(filepath: str) -> str:
 
 def make_preview(text: str, start: int, end: int, radius: int = 55) -> str:
     text = " ".join(str(text).split())
-
     if not text:
         return ""
 
@@ -121,12 +118,10 @@ def make_preview(text: str, start: int, end: int, radius: int = 55) -> str:
 
     left = max(0, start - radius)
     right = min(len(text), end + radius)
-
     snippet = text[left:right].strip()
 
     if left > 0:
         snippet = "..." + snippet
-
     if right < len(text):
         snippet += "..."
 
@@ -134,7 +129,7 @@ def make_preview(text: str, start: int, end: int, radius: int = 55) -> str:
 
 
 # ============================================================
-# Search Algorithms Implementation
+# 3 Core Search Algorithms Implementation
 # ============================================================
 
 def _is_whole_word_boundary(text: str, start: int, end: int) -> bool:
@@ -143,7 +138,7 @@ def _is_whole_word_boundary(text: str, start: int, end: int) -> bool:
     return left_ok and right_ok
 
 
-def _search_regex_default(text: str, keyword: str, case_sensitive: bool, whole_word: bool):
+def _search_exact_match(text: str, keyword: str, case_sensitive: bool, whole_word: bool):
     flags = 0 if case_sensitive else re.IGNORECASE
     escaped = re.escape(keyword)
     pattern = rf"(?<!\w){escaped}(?!\w)" if whole_word else escaped
@@ -151,79 +146,6 @@ def _search_regex_default(text: str, keyword: str, case_sensitive: bool, whole_w
         return [(m.start(), m.end()) for m in re.finditer(pattern, text, flags)]
     except re.error:
         return []
-
-
-def _search_kmp(text: str, keyword: str, case_sensitive: bool, whole_word: bool):
-    t = text if case_sensitive else text.lower()
-    p = keyword if case_sensitive else keyword.lower()
-    n, m = len(t), len(p)
-
-    if m == 0 or n < m:
-        return []
-
-    lps = [0] * m
-    length = 0
-    i = 1
-    while i < m:
-        if p[i] == p[length]:
-            length += 1
-            lps[i] = length
-            i += 1
-        elif length != 0:
-            length = lps[length - 1]
-        else:
-            lps[i] = 0
-            i += 1
-
-    matches = []
-    i = 0
-    j = 0
-    while i < n:
-        if p[j] == t[i]:
-            i += 1
-            j += 1
-
-        if j == m:
-            start, end = i - j, i
-            if not whole_word or _is_whole_word_boundary(text, start, end):
-                matches.append((start, end))
-            j = lps[j - 1]
-        elif i < n and p[j] != t[i]:
-            if j != 0:
-                j = lps[j - 1]
-            else:
-                i += 1
-
-    return matches
-
-
-def _search_boyer_moore(text: str, keyword: str, case_sensitive: bool, whole_word: bool):
-    t = text if case_sensitive else text.lower()
-    p = keyword if case_sensitive else keyword.lower()
-    n, m = len(t), len(p)
-
-    if m == 0 or n < m:
-        return []
-
-    bad_char = {p[i]: i for i in range(m)}
-
-    matches = []
-    s = 0
-    while s <= n - m:
-        j = m - 1
-        while j >= 0 and p[j] == t[s + j]:
-            j -= 1
-
-        if j < 0:
-            start, end = s, s + m
-            if not whole_word or _is_whole_word_boundary(text, start, end):
-                matches.append((start, end))
-            s += (m - bad_char.get(t[s + m], -1)) if s + m < n else 1
-        else:
-            shift = max(1, j - bad_char.get(t[s + j], -1))
-            s += shift
-
-    return matches
 
 
 def _levenshtein_distance(s1: str, s2: str) -> int:
@@ -254,13 +176,11 @@ def _search_levenshtein(text: str, keyword: str, case_sensitive: bool, whole_wor
         return []
 
     max_dist = max(1, int(m * (1.0 - threshold))) if m >= 4 else 0
-
     if max_dist == 0:
-        return _search_regex_default(text, keyword, case_sensitive, whole_word)
+        return _search_exact_match(text, keyword, case_sensitive, whole_word)
 
     matches = []
     i = 0
-
     while i <= n - max(1, m - max_dist):
         window_end = min(n, i + m)
         window = t[i:window_end]
@@ -332,27 +252,16 @@ def _search_aho_corasick(text: str, keyword: str, case_sensitive: bool, whole_wo
 # ============================================================
 
 def resolve_group_algorithm(selected_mode: str, group_name: str, keyword: str) -> str:
-    """กำหนดอัลกอริทึมที่เหมาะสมที่สุดให้กับแต่ละกลุ่มประเภทไฟล์"""
-    if selected_mode != "Auto (แนะนำ)":
+    if selected_mode != "Auto (Recommended)":
         return selected_mode
 
-    # 1. หากมีหลายคำคั่นด้วยเครื่องหมาย , -> Aho-Corasick ทุกกลุ่ม
     if "," in keyword and len([k for k in keyword.split(",") if k.strip()]) > 1:
-        return "Aho-Corasick (Multi-Keyword)"
+        return "Multi-Keyword (Aho-Corasick)"
 
-    # 2. กลุ่มรูปภาพ (OCR) -> Levenshtein (Fuzzy Match) รองรับตัวอักษรเพี้ยน
     if group_name == "Image":
-        return "Levenshtein (Fuzzy Match)" if len(keyword.strip()) >= 4 else "String Matching (Default)"
+        return "Fuzzy Match (Levenshtein)" if len(keyword.strip()) >= 4 else "Exact Match (Standard)"
 
-    # 3. กลุ่ม Excel -> ข้อความในเซลล์สั้น ใช้ String Matching (C-Regex) เร็วสุด
-    if group_name == "Excel":
-        return "String Matching (Default)"
-
-    # 4. กลุ่ม Word / PowerPoint / PDF -> หากคำยาว >= 10 ตัว ใช้ Boyer-Moore
-    if len(keyword.strip()) >= 10:
-        return "Boyer-Moore Algorithm"
-
-    return "String Matching (Default)"
+    return "Exact Match (Standard)"
 
 
 def execute_match(
@@ -365,16 +274,12 @@ def execute_match(
     if not keyword or not text:
         return []
 
-    if active_algo == "Boyer-Moore Algorithm":
-        return _search_boyer_moore(text, keyword, case_sensitive, whole_word)
-    elif active_algo == "KMP Algorithm":
-        return _search_kmp(text, keyword, case_sensitive, whole_word)
-    elif active_algo == "Levenshtein (Fuzzy Match)":
+    if active_algo == "Fuzzy Match (Levenshtein)":
         return _search_levenshtein(text, keyword, case_sensitive, whole_word)
-    elif active_algo == "Aho-Corasick (Multi-Keyword)":
+    elif active_algo == "Multi-Keyword (Aho-Corasick)":
         return _search_aho_corasick(text, keyword, case_sensitive, whole_word)
     else:
-        return _search_regex_default(text, keyword, case_sensitive, whole_word)
+        return _search_exact_match(text, keyword, case_sensitive, whole_word)
 
 
 # ============================================================
@@ -428,9 +333,9 @@ def search_docx(filepath, keyword, options, active_algo):
         )
 
         for local_index, (start, end) in enumerate(matches, start=1):
-            label = f"ย่อหน้า {p_index}"
+            label = f"Paragraph {p_index}"
             if len(matches) > 1:
-                label += f" จุดที่ {local_index}"
+                label += f" #{local_index}"
 
             locations.append({
                 "kind": "word_paragraph",
@@ -452,9 +357,9 @@ def search_docx(filepath, keyword, options, active_algo):
                 )
 
                 for local_index, (start, end) in enumerate(matches, start=1):
-                    label = f"ตาราง {table_index} • R{row_index}C{col_index}"
+                    label = f"Table {table_index} • R{row_index}C{col_index}"
                     if len(matches) > 1:
-                        label += f" จุดที่ {local_index}"
+                        label += f" #{local_index}"
 
                     locations.append({
                         "kind": "word_table",
@@ -492,7 +397,7 @@ def search_xlsx(filepath, keyword, options, active_algo):
                     for local_index, (start, end) in enumerate(matches, start=1):
                         label = f"{sheet_name}!{cell.coordinate}"
                         if len(matches) > 1:
-                            label += f" จุดที่ {local_index}"
+                            label += f" #{local_index}"
 
                         locations.append({
                             "kind": "excel_cell",
@@ -530,9 +435,9 @@ def search_pptx(filepath, keyword, options, active_algo):
                 )
 
                 for local_index, (start, end) in enumerate(matches, start=1):
-                    label = f"สไลด์ {slide_index}"
+                    label = f"Slide {slide_index}"
                     if len(matches) > 1:
-                        label += f" จุดที่ {local_index}"
+                        label += f" #{local_index}"
 
                     locations.append({
                         "kind": "powerpoint_slide",
@@ -552,10 +457,9 @@ def search_pdf(filepath, keyword, options, active_algo, cancel_event, get_ocr_re
     locations = []
     preview = ""
 
-    # หากเป็นโหมด Auto และ PDF หน้านี้ต้องอ่านด้วย OCR ให้ยกระดับเป็น Fuzzy Match
     ocr_algo = (
-        "Levenshtein (Fuzzy Match)"
-        if (options["algorithm"] == "Auto (แนะนำ)" and active_algo == "String Matching (Default)" and len(keyword.strip()) >= 4)
+        "Fuzzy Match (Levenshtein)"
+        if (options["algorithm"] == "Auto (Recommended)" and active_algo == "Exact Match (Standard)" and len(keyword.strip()) >= 4)
         else active_algo
     )
 
@@ -572,9 +476,9 @@ def search_pdf(filepath, keyword, options, active_algo, cancel_event, get_ocr_re
             )
 
             for local_index, (start, end) in enumerate(matches, start=1):
-                label = f"หน้า {page_index + 1}"
+                label = f"Page {page_index + 1}"
                 if len(matches) > 1:
-                    label += f" • จุดที่ {local_index}"
+                    label += f" • #{local_index}"
 
                 locations.append({
                     "kind": "pdf_page",
@@ -597,9 +501,9 @@ def search_pdf(filepath, keyword, options, active_algo, cancel_event, get_ocr_re
                 )
 
                 for local_index, (start, end) in enumerate(ocr_matches, start=1):
-                    label = f"หน้า {page_index + 1} • OCR"
+                    label = f"Page {page_index + 1} • OCR"
                     if len(ocr_matches) > 1:
-                        label += f" • จุดที่ {local_index}"
+                        label += f" • #{local_index}"
 
                     locations.append({
                         "kind": "pdf_page",
@@ -663,9 +567,9 @@ def search_image(filepath, keyword, options, active_algo, get_ocr_reader):
 
     locations = []
     for local_index, (start, end) in enumerate(matches, start=1):
-        label = "รูปภาพ"
+        label = "Image"
         if len(matches) > 1:
-            label += f" • จุดที่ {local_index}"
+            label += f" • #{local_index}"
 
         locations.append({
             "kind": "image",
@@ -708,7 +612,7 @@ def get_ocr_reader_factory(worker_signals):
 
 
 # ============================================================
-# Single file search dispatcher (Receives pre-resolved group_algo)
+# Single file search dispatcher
 # ============================================================
 
 def _base_result(filepath, count=0, locations=None, preview=""):
@@ -747,8 +651,7 @@ def search_single_file(filepath, group_name, group_algo, options, cancel_event, 
 
     if options["search_filename"]:
         filename = os.path.basename(filepath)
-        # ชื่อไฟล์ใช้ String Matching หรือ Multi-Keyword เพื่อไม่ให้ชื่อไฟล์จับคู่เพี้ยน
-        fn_algo = "Aho-Corasick (Multi-Keyword)" if group_algo == "Aho-Corasick (Multi-Keyword)" else "String Matching (Default)"
+        fn_algo = "Multi-Keyword (Aho-Corasick)" if group_algo == "Multi-Keyword (Aho-Corasick)" else "Exact Match (Standard)"
         matches = execute_match(
             filename, keyword, options["case_sensitive"], options["whole_word"], fn_algo
         )
@@ -756,7 +659,7 @@ def search_single_file(filepath, group_name, group_algo, options, cancel_event, 
         for index, (start, end) in enumerate(matches, start=1):
             locations.append({
                 "kind": "filename",
-                "label": "ชื่อไฟล์" if len(matches) == 1 else f"ชื่อไฟล์ จุดที่ {index}",
+                "label": "Filename" if len(matches) == 1 else f"Filename #{index}",
                 "start": start,
                 "end": end,
             })
@@ -807,7 +710,6 @@ def search_worker(folder, options, cancel_event, worker_signals):
     get_ocr_reader = get_ocr_reader_factory(worker_signals)
 
     try:
-        # ขั้นตอนที่ 1: รวบรวมและจัดกลุ่มไฟล์ตามประเภท (Excel, Word, PowerPoint, PDF, Image)
         grouped_files, total = collect_files_grouped(
             folder, options["extensions"], options["subfolders"]
         )
@@ -819,10 +721,9 @@ def search_worker(folder, options, cancel_event, worker_signals):
 
         results = []
         processed_count = 0
-        selected_mode = options.get("algorithm", "Auto (แนะนำ)")
+        selected_mode = options.get("algorithm", "Auto (Recommended)")
         keyword = options["keyword"]
 
-        # ขั้นตอนที่ 2 & 3: วนลูปทีละกลุ่มไฟล์ และกำหนด Algorithm ประจำกลุ่ม
         for group_name in GROUP_ORDER:
             files_in_group = grouped_files[group_name]
             if not files_in_group:
@@ -830,7 +731,7 @@ def search_worker(folder, options, cancel_event, worker_signals):
 
             group_algo = resolve_group_algorithm(selected_mode, group_name, keyword)
             print(
-                f"[Group Batch] กลุ่ม: {group_name} ({len(files_in_group)} ไฟล์) | โหมด: {selected_mode} -> ใช้งาน: {group_algo}",
+                f"[Group Batch] Group: {group_name} ({len(files_in_group)} files) | Mode: {selected_mode} -> Active: {group_algo}",
                 flush=True,
             )
 
